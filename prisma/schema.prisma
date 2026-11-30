@@ -115,6 +115,7 @@ model Cart {
   id        String     @id @default(uuid())
   userId    String     @unique    @map("user_id")
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version Int @default(1)
   items     CartItem[]
   updatedAt DateTime @updatedAt       @map("updated_at")  
 
@@ -139,6 +140,7 @@ model CartItem {
 model Order {
   id          String      @id @default(uuid())
   // order_no    String
+  idempotencyKey String? @unique @map("idempotency_key")
   userId      String      @map("user_id")
   user        User        @relation(fields: [userId], references: [id])
   shippingName String        @map("shipping_name")
@@ -158,7 +160,8 @@ model Order {
   status      OrderStatus @default(PENDING)
   items       OrderItem[]
   statusLogs  OrderStatusLog[]
-  payments    Payment[]   
+  payment    Payment[]
+  inventoryTransactions InventoryTransaction[]   
   expiresAt  DateTime? @map("expires_at")  
   createdAt DateTime @default(now())  @map("created_at")
   updatedAt DateTime @updatedAt       @map("updated_at")
@@ -208,17 +211,20 @@ enum OrderStatus {
 }
 
 model Payment {
-  id        String   @id @default(uuid())
-  orderId   String   @map("order_id")
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  status  PaymentStatus  
-  method    String  
-  amount   Decimal     @db.Decimal(10, 2)
-  transactionRef  String?    @map("transaction_ref")
-  paidAt DateTime?   @map("paid_at")
-  createdAt DateTime @default(now())  @map("created_at")
-
-
+  id             String        @id @default(uuid())
+  orderId        String        @map("order_id") // @unique ทำให้เป็น 1:1 กับ Order
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  idempotencyKey String? @unique @map("idempotency_key")
+  status         PaymentStatus @default(PENDING)
+  method         String?       // วิธีจ่ายล่าสุด หรือวิธีที่จ่ายสำเร็จ
+  amount         Decimal       @db.Decimal(10, 2) // ยอดที่ต้องชำระทั้งหมด
+  paidAmount     Decimal       @default(0) @db.Decimal(10, 2) @map("paid_amount")
+  refundedAmount Decimal       @default(0) @db.Decimal(10, 2) @map("refunded_amount")
+  paidAt         DateTime?     @map("paid_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  // transactions PaymentTransaction[]
+  @@unique([orderId, idempotencyKey])
   @@map("payment")
 }
 
@@ -227,6 +233,8 @@ enum PaymentStatus {
   COMPLETED
   FAILED
   EXPIRED
+  PARTIALLY_REFUNDED
+  REFUNDED
 }
 
 model Inventory {
@@ -234,7 +242,7 @@ model Inventory {
   variantId String   @unique @map("variant_id")
   variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
   quantity    Int
-  updatedAt DateTime  @map("updated_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
   inventoryTransaction  InventoryTransaction[]
 
   @@map("inventory")
@@ -248,6 +256,8 @@ model InventoryTransaction {
   inventory     Inventory    @relation(fields: [inventoryId], references: [id])
   reasonId  String    @map("reason_id")
   reason    InventoryTransactionReason  @relation(fields: [reasonId], references: [id])
+  orderId String? @map("order_id")
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   type  String
   inputUnitName   String    @map("input_unit_name")
   note  String?
@@ -256,7 +266,7 @@ model InventoryTransaction {
   afterQuantity  Int   @map("after_quantity")
   createdAt DateTime @default(now())  @map("created_at")
   // createdBy   String  @map("created_by")
-
+  @@unique([orderId, inventoryId, reasonId])
   @@map("inventory_transaction")
 }
 

@@ -6,33 +6,29 @@ import { getOrCreateActiveCartId } from "./helper";
 export const cartItemService = {
     async findAll(userId: string) {
         const cartId = await getOrCreateActiveCartId(userId);
-
-        return prisma.cartItem.findMany({
-            where: {
-                cartId,
-                variant: { isActive: true }
-            },
-            include: {
-                variant: {
-                    include: {
-                        inventory: {
-                            select: {
-                                quantity: true
-                            }
-                        },
-                        product: {
-                            select: {
-                                name: true,
-                                isActive: true
-                            }
-                        }
+        const cart = await prisma.cart.findUnique({
+            where: { id: cartId },
+            select: {
+                id: true,
+                version: true,
+                items: {
+                    where: {
+                        variant: { isActive: true },
                     },
+                    include: {
+                        variant: {
+                            include: {
+                                inventory: { select: { quantity: true } },
+                                product: { select: { name: true, isActive: true } },
+                            },
+                        },
+                    },
+                    orderBy: { createdAt: "desc" },
                 },
             },
-            orderBy: {
-                createdAt: "desc",
-            },
         });
+
+        return cart;
     },
     async findById(userId: string, itemId: string) {
 
@@ -55,10 +51,16 @@ export const cartItemService = {
         return cartItem;
     },
     async create(userId: string, data: CreateCartItemBody) {
-
-        const cartId = await getOrCreateActiveCartId(userId);
-
         return prisma.$transaction(async (tx) => {
+
+            const cartId = await getOrCreateActiveCartId(userId, tx);
+
+            const cart = await tx.cart.update({
+                where: { id: cartId },
+                data: { version: { increment: 1 } },
+                select: { version: true },
+            });
+
             const variant = await tx.productVariant.findUnique({
                 where: { id: data.variantId },
                 include: {
@@ -110,7 +112,7 @@ export const cartItemService = {
                 throw new AppError(400, "Insufficient stock");
             }
 
-            return cartItem;
+            return { cartItem, cartVersion: cart.version };
         });
 
     },
@@ -119,6 +121,13 @@ export const cartItemService = {
         return await prisma.$transaction(async (tx) => {
 
             const cartId = await getOrCreateActiveCartId(userId, tx);
+
+            const cart = await tx.cart.update({
+                where: { id: cartId },
+                data: { version: { increment: 1 } },
+                select: { version: true },
+            });
+
             const cartItem = await tx.cartItem.findFirst({
                 where: {
                     id: itemId,
@@ -145,29 +154,42 @@ export const cartItemService = {
                 throw new AppError(400, "Insufficient stock");
             }
 
-            return tx.cartItem.update({
+            const updatedCartItem = await tx.cartItem.update({
                 where: { id: itemId },
-                data: { quantity: data.quantity }
+                data: { quantity: data.quantity },
             });
+
+            return { cartItem: updatedCartItem, cartVersion: cart.version };
         });
     },
 
     async delete(userId: string, itemId: string) {
         // ใช้ deleteMany ร่วมกับ Filter เพื่อลบใน Query เดียวอย่างปลอดภัย
-        const cartId = await getOrCreateActiveCartId(userId);
+        return await prisma.$transaction(async (tx) => {
+            const cartId = await getOrCreateActiveCartId(userId, tx);
 
-        const result = await prisma.cartItem.deleteMany({
-            where: {
-                id: itemId,
-                cartId,
-                cart: { userId }
+            const cart = await tx.cart.update({
+                where: { id: cartId },
+                data: { version: { increment: 1 } },
+                select: { version: true },
+            });
+
+            const result = await tx.cartItem.deleteMany({
+                where: {
+                    id: itemId,
+                    cartId,
+                    cart: { userId }
+                }
+            });
+
+            if (result.count === 0) {
+                throw new AppError(404, "Cart item not found or unauthorized");
             }
+
+            return {
+                message: "Cart item deleted successfully",
+                cartVersion: cart.version,
+            };
         });
-
-        if (result.count === 0) {
-            throw new AppError(404, "Cart item not found or unauthorized");
-        }
-
-        return { message: "Cart item deleted successfully" };
     }
 }

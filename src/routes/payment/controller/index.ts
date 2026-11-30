@@ -6,7 +6,6 @@ import { updatePaymentBody } from "../../../schemas/payment";
 const paymentController = {
     async pay(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-
             const parseResult = updatePaymentBody.safeParse(req.body);
 
             if (!parseResult.success) {
@@ -23,7 +22,8 @@ const paymentController = {
                 throw new AppError(400, "Payment Id must be a string.");
             }
 
-            const result = await paymentService.update(parseResult.data.orderId, paymentId);
+            const userId = res.locals.auth.sub
+            const result = await paymentService.update(userId, parseResult.data.orderId, paymentId, parseResult.data.status);
             res.status(200).json(result);
             return;
         } catch (error) {

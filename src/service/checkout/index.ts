@@ -14,6 +14,8 @@ import { paymentService } from "../payment";
 
 export const checkout = async (userId: string, items: CreateItemCheckoutBody) => {
     const order = await prisma.$transaction(async (tx) => {
+        //lock row cart 
+        `SELECT id, version FROM cart WHERE user_id = ${ userId } FOR UPDATE`
 
         const cart = await cartService.getCheckoutCart(
             tx,

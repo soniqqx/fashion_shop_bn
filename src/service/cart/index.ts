@@ -94,6 +94,17 @@ export const cartService = {
         if (result.count !== uniqueCartItemIds.length) {
             throw new AppError(409, "Cart items changed before checkout completed");
         }
+
+        // Optimistic Lock: ยอมให้ผ่านเฉพาะเมื่อ version ใน DB ยังตรงกับที่ Client เห็น
+        // const updatedCart = await tx.cart.updateMany({
+        //     where: {
+        //         id: cartId,
+        //         version: expectedCartVersion,
+        //     },
+        //     data: {
+        //         version: { increment: 1 },
+        //     },
+        // });
     }
 }
 export type GetCheckoutCartResult = Awaited<ReturnType<typeof cartService.getCheckoutCart>>;

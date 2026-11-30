@@ -13,7 +13,14 @@ export const createItemCheckoutBody = z.object({
         { message: "Invalid shipping method" },
     ),
 
-    paymentMethod: z.string().regex(/^[ก-๙a-zA-Z]+$/)
+    paymentMethod: z.string().regex(/^[ก-๙a-zA-Z]+$/),
+    cartVersion: z.number()
+        .int({
+            message: "version must be an integer",
+        })
+        .positive({
+            message: "version must be greater than 0",
+        }),
 });
 
 
