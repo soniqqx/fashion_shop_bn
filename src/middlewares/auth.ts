@@ -15,6 +15,7 @@ const isAuthTokenPayload = (value: unknown) => {
 
 export const authMiddleware = (req: Request, res: Response, next: NextFunction): void => {
     const authorization = req.headers.authorization;
+    const key = req.headers.idempotency
 
     if (!authorization) {
         next(new AppError(401, "Authorization header is required."));

@@ -74,7 +74,7 @@ export const cartService = {
         };
     },
 
-    async deleteCheckoutItems(tx: Prisma.TransactionClient, cartId: string, cartItem: CreateItemCheckoutBody) {
+    async deleteCheckoutItems(tx: Prisma.TransactionClient, cartId: string, cartItem: CreateItemCheckoutBody, expectedCartVersion: number) {
         const uniqueCartItemIds = Array.from(new Set(cartItem.cartItemId));
 
         if (uniqueCartItemIds.length === 0) {
@@ -96,15 +96,19 @@ export const cartService = {
         }
 
         // Optimistic Lock: ยอมให้ผ่านเฉพาะเมื่อ version ใน DB ยังตรงกับที่ Client เห็น
-        // const updatedCart = await tx.cart.updateMany({
-        //     where: {
-        //         id: cartId,
-        //         version: expectedCartVersion,
-        //     },
-        //     data: {
-        //         version: { increment: 1 },
-        //     },
-        // });
+        const updatedCart = await tx.cart.updateMany({
+            where: {
+                id: cartId,
+                version: expectedCartVersion,
+            },
+            data: {
+                version: { increment: 1 },
+            },
+        });
+
+        if (updatedCart.count === 0) {
+            throw new AppError(409, "Cart was modified during checkout. Please refresh and try again.");
+        }
     }
 }
 export type GetCheckoutCartResult = Awaited<ReturnType<typeof cartService.getCheckoutCart>>;

@@ -52,7 +52,21 @@ export const orderService = {
             }
         })
     },
-    async create(tx: Prisma.TransactionClient, userId: string, address: Address, shippingMethod: ShippingMethod, price: CalculateOrderAmountResult) {
+    async findByKey(tx: Prisma.TransactionClient, key: string, userId: string) {
+        return tx.order.findFirst({
+            where: { idempotencyKey: key, userId },
+            include: {
+                items: true,
+                payment: {
+                    orderBy: {
+                        createdAt: "desc",
+                    },
+                    take: 1,
+                }
+            }
+        })
+    },
+    async create(tx: Prisma.TransactionClient, userId: string, address: Address, shippingMethod: ShippingMethod, price: CalculateOrderAmountResult, idempotencyKey: string) {
         const EXPIRE_MINUTES = 15;
         const expiresAt = new Date(Date.now() + EXPIRE_MINUTES * 60 * 1000);
         return tx.order.create(
@@ -69,6 +83,7 @@ export const orderService = {
                     shippingMethod,
                     subtotalAmount: price.subtotal,
                     totalAmount: price.totalAmount,
+                    idempotencyKey,
                     expiresAt: expiresAt
                 }
             }

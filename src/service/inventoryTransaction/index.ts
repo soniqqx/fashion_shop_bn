@@ -135,12 +135,13 @@ export const inventoryTransactionService = {
         userId: string,
         items: ReserveInventoryResult,
         reason: InventoryTransactionReason,
-
+        orderId: string
     ) {
         const data = items.map((item) => {
             return {
                 inventoryId: item.inventoryId,
                 userId,
+                orderId,
                 reasonId: reason.id,
                 type: reason.transactionType,
                 inputUnitName: item.unitName,

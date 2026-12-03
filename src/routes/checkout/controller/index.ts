@@ -7,6 +7,12 @@ const checkoutController = {
     async checkout(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = res.locals.auth.sub
+            const idempotencyKey = req.headers["idempotency-key"];
+
+            if (!idempotencyKey || typeof idempotencyKey !== "string") {
+                throw new AppError(400, "Idempotency key is required");
+            }
+
             const parseResult = createItemCheckoutBody.safeParse(req.body);
             if (!parseResult.success) {
                 res.status(400).json({
@@ -15,7 +21,7 @@ const checkoutController = {
                 });
                 return;
             }
-            const result = await checkout(userId, parseResult.data);
+            const result = await checkout(userId, parseResult.data, idempotencyKey);
             res.status(201).json(result);
             return;
         } catch (error) {

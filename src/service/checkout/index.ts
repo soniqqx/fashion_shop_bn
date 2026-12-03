@@ -11,11 +11,30 @@ import { orderStatusLogService } from "../orderstatusLog";
 import { pricingService } from "../pricing";
 import { TransactionType } from "../../generated/prisma/enums";
 import { paymentService } from "../payment";
+import { Cart } from "../../generated/prisma/client";
 
-export const checkout = async (userId: string, items: CreateItemCheckoutBody) => {
-    const order = await prisma.$transaction(async (tx) => {
+export const checkout = async (userId: string, items: CreateItemCheckoutBody, idempotencyKey: string) => {
+    const result = await prisma.$transaction(async (tx) => {
         //lock row cart 
-        `SELECT id, version FROM cart WHERE user_id = ${ userId } FOR UPDATE`
+        // `SELECT id, version FROM cart WHERE user_id = ${userId} AND version = ${items.cartVersion} FOR UPDATE`
+        const inventories =
+            await tx.$queryRaw<Cart>`
+                        SELECT id, version
+                        FROM cart
+                        WHERE user_id = ${userId}
+                        FOR UPDATE
+                    `;
+        console.log(inventories)
+
+        const existingOrder = await orderService.findByKey(tx, idempotencyKey, userId);
+
+        if (existingOrder) {
+            return {
+                isExisting: true,
+                order: existingOrder,
+                payment: existingOrder.payment
+            }
+        }
 
         const cart = await cartService.getCheckoutCart(
             tx,
@@ -38,7 +57,8 @@ export const checkout = async (userId: string, items: CreateItemCheckoutBody) =>
             userId,
             address,
             items.shippingMethod,
-            price
+            price,
+            idempotencyKey
         );
 
 
@@ -65,13 +85,15 @@ export const checkout = async (userId: string, items: CreateItemCheckoutBody) =>
             tx,
             userId,
             reserve,
-            reason
+            reason,
+            order.id
         );
 
         await cartService.deleteCheckoutItems(
             tx,
             cart.cartId,
-            items
+            items,
+            items.cartVersion
         );
 
         const payment = await paymentService.create(
@@ -82,6 +104,7 @@ export const checkout = async (userId: string, items: CreateItemCheckoutBody) =>
         )
 
         return {
+            isExisting: false,
             order,
             payment
         };
@@ -93,8 +116,9 @@ export const checkout = async (userId: string, items: CreateItemCheckoutBody) =>
     // );
 
     return {
-        order: order.order,
-        payment: order.payment
+        isExisting: result.isExisting,
+        order: result.order,
+        payment: result.payment
         // paymentId: order.payment.id,
         // expiresAt: order.order.expiresAt
     };
